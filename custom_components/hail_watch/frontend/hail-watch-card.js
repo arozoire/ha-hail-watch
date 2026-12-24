@@ -24,6 +24,7 @@ const TEXTS = {
     radar: "Radar at {time}",
     radarDown: "The radar is not answering",
     empty: "The first image arrives within a few minutes",
+    dry: "no rain nearby",
     rain: "Rain",
     hail: "Hail",
     play: "Play",
@@ -59,6 +60,7 @@ const TEXTS = {
     radar: "Radar delle {time}",
     radarDown: "Il radar non risponde",
     empty: "La prima immagine arriva tra pochi minuti",
+    dry: "niente pioggia qui attorno",
     rain: "Pioggia",
     hail: "Grandine",
     play: "Riproduci",
@@ -94,6 +96,7 @@ const TEXTS = {
     radar: "Radar de {time}",
     radarDown: "Le radar ne répond pas",
     empty: "La première image arrive dans quelques minutes",
+    dry: "pas de pluie aux alentours",
     rain: "Pluie",
     hail: "Grêle",
     play: "Lire",
@@ -332,6 +335,24 @@ class HailWatchCard extends HTMLElement {
       if (this._cache.size > 160) this._cache.delete(this._cache.keys().next().value);
     }
     return this._cache.get(key);
+  }
+
+  // Whether there is rain in the part of the image that the map shows.
+  _isWet(image) {
+    this._wet ??= new WeakMap();
+    const range = this._config.range;
+    if (this._wet.get(image)?.range !== range) {
+      const side = 2 * range + 1;
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = side;
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      context.drawImage(image, range - REACH_KM, range - REACH_KM);
+      const data = context.getImageData(0, 0, side, side).data;
+      let wet = false;
+      for (let i = 0; i < data.length && !wet; i += 4) wet = data[i] / DBZ_SCALE >= RAMP[0][0];
+      this._wet.set(image, { range, wet });
+    }
+    return this._wet.get(image).wet;
   }
 
   _view(show, open) {
@@ -592,10 +613,12 @@ class HailWatchCard extends HTMLElement {
     const parts = shot ? [fill(texts.radar, { time: this._clock(shot.minute) })] : [this._loaded ? texts.empty : ""];
     if (down) parts.unshift(texts.radarDown);
     if (shot?.cell) parts.push(fill(texts.cell, { km: Math.round(Math.hypot(...shot.cell)) }));
+    else if (shot && this._images?.[this._index] && !this._isWet(this._images[this._index])) parts.push(texts.dry);
     chip.textContent = parts.filter(Boolean).join(", ");
     chip.hidden = !chip.textContent;
     const bar = this.shadowRoot.querySelector(".bar");
-    bar.hidden = this._shots.length < 2;
+    // With a dry sky all the images are the same: playing them would seem broken.
+    bar.hidden = this._shots.length < 2 || !this._images?.some((image) => this._isWet(image));
     const input = bar.querySelector("input");
     input.max = Math.max(0, this._shots.length - 1);
     input.value = this._index;
