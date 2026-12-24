@@ -65,6 +65,7 @@ from .engine import (
     worth_telling,
 )
 from .geotiff import Grid, read_window
+from .replay import Replay, picture
 from .sources import Hour, SourceError, download, forecast, latest
 from .station import Station
 
@@ -93,6 +94,11 @@ def stored(hass: HomeAssistant) -> Store[dict[str, Any]]:
     return Store(hass, 1, DOMAIN)
 
 
+def stored_storm(hass: HomeAssistant) -> Store[dict[str, Any]]:
+    """The images of the last storm, to look at it again later."""
+    return Store(hass, 1, f"{DOMAIN}.last_storm")
+
+
 @dataclass
 class LastHail:
     """The last time the radar saw hail on the house."""
@@ -117,6 +123,8 @@ class WatchData:
     radar_ok: bool
     hail_now: bool
     last_hail: LastHail | None
+    forecast_storm: int | None = None  # in %, the next 3 hours
+    forecast_hail: int | None = None
 
 
 class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
@@ -132,7 +140,9 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
         self.tracker = Tracker()
         self.alert = Alert()
         self.last_hail: LastHail | None = None
+        self.replay = Replay()
         self._store = stored(hass)
+        self._storm_store = stored_storm(hass)
         self.watch = (
             entry.options.get(CONF_FORECAST_STORM, DEFAULT_FORECAST_STORM) / 100,
             entry.options.get(CONF_FORECAST_HAIL, DEFAULT_FORECAST_HAIL) / 100,
@@ -154,6 +164,7 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
                 datetime.fromisoformat(hail["end"]),
                 hail["probability"],
             )
+        self.replay.last = await self._storm_store.async_load()
 
     @callback
     def async_follow_station(self) -> None:
@@ -210,7 +221,8 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
         frame = self.tracker.frame
         if frame and now - frame.minute > RADAR_STALE_MIN:
             frame = None
-        threat = assess(frame, await self._inputs(now), self.storm_dbz, now, self.watch)
+        inputs = await self._inputs(now)
+        threat = assess(frame, inputs, self.storm_dbz, now, self.watch)
         before = self.alert.phase
         changed = self.alert.advance(threat, now)
         hail_now = bool(frame) and (
@@ -221,8 +233,14 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
             self._record_hail(frame)
         if changed or hail_now:
             await self._save()
+        told = changed and worth_telling(before, self.alert.phase, threat.felt)
+        if self.replay.judge(self.alert, before, threat, now, told):
+            await self._storm_store.async_save(self.replay.last)
         data = WatchData(self.alert.phase, threat, frame, radar_ok, hail_now, self.last_hail)
-        if changed and worth_telling(before, self.alert.phase, threat.felt):
+        if inputs.storm_soon is not None:
+            data.forecast_storm = round(100 * inputs.storm_later)
+            data.forecast_hail = round(100 * inputs.hail_later)
+        if told:
             await self._notify(data)
         return data
 
@@ -258,6 +276,7 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
             track, self.tracker, minute, vmi, poh, self.storm_dbz, self.hail_probability
         )
         frame.hail_product = poh is not None if wanted else None
+        self.replay.add(frame, await self.hass.async_add_executor_job(picture, vmi))
 
     async def _fill_history(self, minute: int) -> None:
         """After a start or a gap: two older images, to know at once where the storms go."""

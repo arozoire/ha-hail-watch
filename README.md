@@ -15,6 +15,32 @@ Hail and severe thunderstorm alerts for Home Assistant, from the Italian weather
 
 The forecast covers central Europe, down to central Italy. Further south, alerts rely on the radar.
 
+## Dashboard card
+
+![The card during the storm of 28 August 2026, in light and dark theme](docs/images/card.png)
+
+Edit a dashboard, choose *Add card* and look for **Hail Watch**. There is nothing else to install or to add to the resources.
+
+- The radar around home, the path of the closest storm and its arrival time, with a time bar to go back.
+- With no storm around it shrinks to a few lines, or hides if you prefer.
+- *Replay the last storm* shows what happened while you were asleep.
+- *Show the example storm* displays a real one, to see the card in winter too.
+
+The map is drawn from outlines inside the integration, so the card asks nothing to other servers.
+
+```yaml
+type: custom:hail-watch-card
+range: 80 # km shown on each side of home, 20 to 120
+only_when_active: false # hide the card when there is no storm
+demo: false # show the example storm
+```
+
+## Install
+
+1. In HACS, open the menu *Custom repositories*, add `https://github.com/arozoire/ha-hail-watch` as an *Integration* and download **Hail Watch**.
+2. Restart Home Assistant.
+3. *Settings > Devices & services > Add integration > Hail Watch*. Choose the phones to notify; thresholds and home weather station are in its options.
+
 ## Entities
 
 | Entity | Meaning |
@@ -27,4 +53,6 @@ The radar gives a probability, not a measurement: it cannot confirm that hail re
 
 ## Data
 
-Radar: [Radar-DPC](https://radar.protezionecivile.it), Dipartimento della Protezione Civile, CC BY-SA 4.0. Forecast: [Open-Meteo](https://open-meteo.com), CC BY 4.0.
+Radar: [Radar-DPC](https://radar.protezionecivile.it), Dipartimento della Protezione Civile, CC BY-SA 4.0. Forecast: [Open-Meteo](https://open-meteo.com), CC BY 4.0. Map: Natural Earth (public domain), Italian provinces from ISTAT through [openpolis](https://github.com/openpolis/geojson-italy) (CC BY), towns from [GeoNames](https://www.geonames.org) (CC BY 4.0).
+
+The example storm in `data/demo.json` is made from Radar-DPC images and keeps their licence, CC BY-SA 4.0.

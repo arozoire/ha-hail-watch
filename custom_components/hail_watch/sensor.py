@@ -36,7 +36,8 @@ class Status(HailWatchEntity, SensorEntity):
         out: dict[str, Any] = {
             "eta_minutes": data.threat.eta,
             "sources": data.threat.sources,
-            "forecast_probability": data.threat.probability,
+            "forecast_storm": data.forecast_storm,
+            "forecast_hail": data.forecast_hail,
             "radar_ok": data.radar_ok,
         }
         if data.threat.place:

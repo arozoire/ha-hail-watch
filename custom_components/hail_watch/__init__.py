@@ -4,12 +4,23 @@ from __future__ import annotations
 
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.typing import ConfigType
 
+from . import websocket
+from .card import async_register_card
 from .const import DOMAIN
-from .coordinator import HailWatchConfigEntry, HailWatchCoordinator, stored
+from .coordinator import HailWatchConfigEntry, HailWatchCoordinator, stored, stored_storm
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    websocket.async_register(hass)
+    await async_register_card(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: HailWatchConfigEntry) -> bool:
@@ -34,3 +45,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: HailWatchConfigEntry) -
 
 async def async_remove_entry(hass: HomeAssistant, entry: HailWatchConfigEntry) -> None:
     await stored(hass).async_remove()
+    await stored_storm(hass).async_remove()

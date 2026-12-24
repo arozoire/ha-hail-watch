@@ -1,13 +1,15 @@
 {
   "domain": "hail_watch",
   "name": "Hail Watch",
+  "after_dependencies": ["frontend"],
   "codeowners": ["@arozoire"],
   "config_flow": true,
+  "dependencies": ["http", "websocket_api"],
   "documentation": "https://github.com/arozoire/ha-hail-watch",
   "integration_type": "service",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/arozoire/ha-hail-watch/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
