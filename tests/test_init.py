@@ -10,9 +10,12 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 
 from custom_components.hail_watch.const import DOMAIN
-from custom_components.hail_watch.sources import SourceError
+from custom_components.hail_watch.sources import Hour, SourceError
 
 from .radar import LAT, LON, geotiff
+
+WIND = {"device_class": "wind_speed", "unit_of_measurement": "mph"}
+LIGHT = {"device_class": "illuminance", "unit_of_measurement": "lx"}
 
 HOME = {"latitude": LAT, "longitude": LON}
 
@@ -37,7 +40,7 @@ class Sky:
 
 @pytest.fixture
 def run(hass, freezer, hass_storage):
-    async def start(path, at="2026-07-01 15:00:00+02:00", options=None):
+    async def start(path, at="2026-07-01 15:00:00+02:00", options=None, hours=None):
         await hass.config.async_set_time_zone("Europe/Rome")
         hass.config.language = "it"
         freezer.move_to(at)
@@ -48,10 +51,10 @@ def run(hass, freezer, hass_storage):
             patcher.start()
             patchers.append(patcher)
 
-        async def codes(*_):
-            return []
+        async def forecast(*_):
+            return [Hour(sky.start + m, *share) for m, share in (hours or {}).items()]
 
-        patcher = patch(base + "storm_codes", codes)
+        patcher = patch(base + "forecast", forecast)
         patcher.start()
         patchers.append(patcher)
         entry = MockConfigEntry(
@@ -164,3 +167,68 @@ async def test_stale_index_falls_back_to_recent_times(hass, aioclient_mock):
     aioclient_mock.post(f"{sources.RADAR_API}/downloadProduct", text=json.dumps({"url": "https://s3/x.tif"}))
     aioclient_mock.get("https://s3/x.tif", content=b"tif")
     assert await sources.latest(async_get_clientsession(hass), now, None) == (int(now) - 5, b"tif")
+
+
+async def test_forecast_three_hours_ahead(hass, freezer, run):
+    calls = async_mock_service(hass, "notify", "phone")
+    await run(lambda t: [], hours={180: (0.7, 0.45), 240: (0.2, 0)})
+    assert hass.states.get("sensor.hail_watch_stato").state == "hail_180"
+    assert calls[0].data["title"] == "🧊 Rischio grandine entro 3 ore"
+    assert "Verso le 17:30" in calls[0].data["message"]
+    assert "45%" in calls[0].data["message"]
+    await forward(hass, freezer, 60)
+    assert len(calls) == 1
+
+
+async def test_forecast_under_the_threshold_is_silent(hass, run):
+    calls = async_mock_service(hass, "notify", "phone")
+    await run(lambda t: [], hours={180: (0.55, 0.35)})
+    assert not calls
+    assert hass.states.get("sensor.hail_watch_stato").state == "clear"
+
+
+@pytest.mark.parametrize(("hail", "importance"), [(0.45, "low"), (0.55, "high")])
+async def test_only_likely_hail_rings_at_night(hass, run, hail, importance):
+    calls = async_mock_service(hass, "notify", "phone")
+    await run(lambda t: [], at="2026-07-01 02:00:00+02:00", hours={180: (0.9, hail)})
+    assert calls[0].data["data"]["importance"] == importance
+
+
+async def test_station_feels_the_front(hass, freezer, run):
+    calls = async_mock_service(hass, "notify", "phone")
+    hass.states.async_set("sensor.gust", "5", WIND)
+    hass.states.async_set("sensor.lux", "60000", LIGHT)
+    await run(
+        lambda t: [(-30 + 50 * t / 60, 0, 60, 5)],
+        options={"station_sensors": ["sensor.gust", "sensor.lux"]},
+    )
+    assert [c.data["title"] for c in calls] == ["🧊 Grandine possibile entro mezz'ora"]
+    await forward(hass, freezer, 10)
+    hass.states.async_set("sensor.lux", "8000", LIGHT)
+    await forward(hass, freezer, 5)
+    assert len(calls) == 1
+    hass.states.async_set("sensor.gust", "40", WIND)
+    await forward(hass, freezer, 5)
+    assert calls[-1].data["title"] == "🧊 Sta arrivando, grandine possibile"
+    assert "stazione di casa" in calls[-1].data["message"]
+
+
+async def test_forecast_counts_variants_and_area(hass, aioclient_mock):
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    from custom_components.hail_watch import sources
+
+    def place(codes):
+        return {"hourly": {"time": [3600], **{f"weather_code_{i}": [c] for i, c in enumerate(codes)}}}
+
+    # 4 variants over 9 points: hail in the first at one point only, storm in the second.
+    ensemble = [place([96, 3, 3, 3]), place([3, 95, 3, 3])] + [place([3, 3, 3, 3])] * 7
+    area = [place([99])] * 10 + [place([80])] * 15
+    aioclient_mock.get(sources.ENSEMBLE_API, text=json.dumps(ensemble))
+    aioclient_mock.get(sources.FORECAST_API, text=json.dumps(area))
+    hours = await sources.forecast(async_get_clientsession(hass), LAT, LON)
+    assert hours == [Hour(60, 0.5, 0.4)]
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(sources.ENSEMBLE_API, text=json.dumps(ensemble))
+    aioclient_mock.get(sources.FORECAST_API, status=404)
+    assert await sources.forecast(async_get_clientsession(hass), LAT, LON) == [Hour(60, 0.5, 0.25)]

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Hail Watch",
-        "description": "Hail and severe storm alerts about one hour and half an hour ahead, from the radar of the Italian Civil Protection.",
+        "description": "Hail and severe storm alerts from 3 hours to a few minutes ahead, from the forecast and the radar of the Italian Civil Protection.",
         "data": {
           "location": "Place to watch",
           "notify_services": "Phones to notify",
@@ -14,7 +14,7 @@
         "data_description": {
           "location": "Must be in or near Italy, inside the national radar area.",
           "night_start": "Alerts still arrive, without a sound.",
-          "hail_wakes_at_night": "Hail within half an hour makes a sound even in the silent hours."
+          "hail_wakes_at_night": "Likely hail makes a sound even in the silent hours. Storms never do."
         }
       }
     },
@@ -36,16 +36,20 @@
           "hail_wakes_at_night": "Hail may wake you at night",
           "open_path": "Page to open on tap",
           "warning_entity": "Official thunderstorm warning",
-          "rain_sensor": "Rain rate sensor",
+          "station_sensors": "Home weather station",
+          "forecast_hail": "Hail alert 3 hours ahead from",
+          "forecast_storm": "Storm alert 3 hours ahead from",
           "storm_dbz": "Severe storm from",
           "hail_probability": "Hail from a probability of"
         },
         "data_description": {
           "night_start": "Alerts still arrive, without a sound.",
-          "hail_wakes_at_night": "Hail within half an hour makes a sound even in the silent hours.",
+          "hail_wakes_at_night": "Likely hail makes a sound even in the silent hours. Storms never do.",
           "open_path": "For example /lovelace/weather. Empty: the alert status.",
           "warning_entity": "Optional, for example the DPC Alert thunderstorm sensor. It confirms the other sources.",
-          "rain_sensor": "Optional, from your weather station.",
+          "station_sensors": "Optional: wind gust, light, temperature, pressure, rain rate. Only two or more changing together count.",
+          "forecast_hail": "Probability in the forecast. Higher = fewer alerts, more missed hail.",
+          "forecast_storm": "Probability in the forecast.",
           "storm_dbz": "Lower = earlier and more false alarms.",
           "hail_probability": "The radar never shows less than 30%."
         }
@@ -63,6 +67,8 @@
         "name": "Status",
         "state": {
           "clear": "Clear",
+          "storm_180": "Storm likely within 3 hours",
+          "hail_180": "Hail risk within 3 hours",
           "storm_60": "Storm in about 1 hour",
           "hail_60": "Hail risk in about 1 hour",
           "storm_30": "Storm within half an hour",
@@ -85,6 +91,8 @@
     }
   },
   "common": {
+    "title_storm_180": "🌩️ Severe storm likely within 3 hours",
+    "title_hail_180": "🧊 Hail risk within 3 hours",
     "title_storm_60": "🌩️ Severe storm in about 1 hour",
     "title_hail_60": "🧊 Hail risk in about 1 hour",
     "title_storm_30": "⛈️ Severe storm within half an hour",
@@ -92,6 +100,8 @@
     "title_storm_now": "⛈️ Severe storm overhead",
     "title_hail_now": "🧊 Hail possible right now",
     "title_cancelled": "✅ All clear",
+    "title_storm_felt": "⛈️ The storm is arriving now",
+    "title_hail_felt": "🧊 Storm arriving now, hail possible",
     "dir_n": "north",
     "dir_ne": "north-east",
     "dir_e": "east",
@@ -105,8 +115,10 @@
     "source_lightning": "lightning",
     "source_forecast": "forecast",
     "source_warning": "official warning",
+    "source_station": "home station",
     "arrival": "Around {time} (in about {minutes} min).",
     "place": "Now {km} km to the {direction}.",
+    "forecast": "Probability in the forecast {percent}%.",
     "probability": "Radar hail probability {percent}%.",
     "shelter": "Shelter the car and the garden.",
     "sources": "Sources: {sources}.",

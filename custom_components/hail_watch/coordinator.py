@@ -9,31 +9,42 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_LATITUDE, CONF_LOCATION, CONF_LONGITUDE
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, State, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
-from homeassistant.util.unit_conversion import DistanceConverter, SpeedConverter
+from homeassistant.util.unit_conversion import (
+    DistanceConverter,
+    PressureConverter,
+    SpeedConverter,
+    TemperatureConverter,
+)
 
 from .const import (
+    CONF_FORECAST_HAIL,
+    CONF_FORECAST_STORM,
     CONF_HAIL_PROBABILITY,
     CONF_LOUD_HAIL,
     CONF_NIGHT_END,
     CONF_NIGHT_START,
     CONF_NOTIFY,
     CONF_OPEN_PATH,
-    CONF_RAIN,
+    CONF_STATION,
     CONF_STORM_DBZ,
     CONF_WARNING,
+    DEFAULT_FORECAST_HAIL,
+    DEFAULT_FORECAST_STORM,
     DEFAULT_HAIL_PROBABILITY,
     DEFAULT_NIGHT_END,
     DEFAULT_NIGHT_START,
     DEFAULT_STORM_DBZ,
     DOMAIN,
+    NIGHT_HAIL_PROBABILITY,
     RADAR_DOWN_AFTER,
     UPDATE_INTERVAL,
 )
@@ -54,12 +65,25 @@ from .engine import (
     worth_telling,
 )
 from .geotiff import Grid, read_window
-from .sources import SourceError, download, latest, storm_codes
+from .sources import Hour, SourceError, download, forecast, latest
+from .station import Station
 
 _LOGGER = logging.getLogger(__name__)
 
-FORECAST_EVERY_MIN = 30
+FORECAST_EVERY_MIN = 60
 FORECAST_KEEP_MIN = 360
+SOON_MIN = 90
+LATER_MIN = 180
+# Device class -> what the station module calls it, and the unit it wants.
+STATION_KINDS: dict[str, tuple[str, Any, str | None]] = {
+    "wind_speed": ("wind", SpeedConverter, "km/h"),
+    "illuminance": ("illuminance", None, None),
+    "irradiance": ("irradiance", None, None),
+    "temperature": ("temperature", TemperatureConverter, "°C"),
+    "pressure": ("pressure", PressureConverter, "hPa"),
+    "atmospheric_pressure": ("pressure", PressureConverter, "hPa"),
+    "precipitation_intensity": ("rain", SpeedConverter, "mm/h"),
+}
 WARNING_LEVELS = ("on", "yellow", "orange", "red")
 
 type HailWatchConfigEntry = ConfigEntry[HailWatchCoordinator]
@@ -109,9 +133,14 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
         self.alert = Alert()
         self.last_hail: LastHail | None = None
         self._store = stored(hass)
-        self._codes: list[tuple[float, int]] = []
-        self._codes_at = 0.0
-        self._codes_tried = 0.0
+        self.watch = (
+            entry.options.get(CONF_FORECAST_STORM, DEFAULT_FORECAST_STORM) / 100,
+            entry.options.get(CONF_FORECAST_HAIL, DEFAULT_FORECAST_HAIL) / 100,
+        )
+        self.station = Station()
+        self._hours: list[Hour] = []
+        self._hours_at = 0.0
+        self._hours_tried = 0.0
         self._radar_seen = dt_util.utcnow()
 
     async def async_load(self) -> None:
@@ -125,6 +154,40 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
                 datetime.fromisoformat(hail["end"]),
                 hail["probability"],
             )
+
+    @callback
+    def async_follow_station(self) -> None:
+        """Listen to the home weather station: a storm front lasts minutes, less than an update."""
+        sensors = self.options.get(CONF_STATION) or []
+        for entity_id in sensors:
+            if state := self._state(entity_id):
+                self._feel(state)
+        if sensors:
+            self.config_entry.async_on_unload(
+                async_track_state_change_event(self.hass, sensors, self._station_changed)
+            )
+
+    @callback
+    def _station_changed(self, event: Event[EventStateChangedData]) -> None:
+        state = event.data["new_state"]
+        if state is None or state.state in ("unknown", "unavailable"):
+            return
+        now = dt_util.utcnow().timestamp() / 60
+        before = self.station.signs(now)
+        self._feel(state)
+        signs = self.station.signs(now)
+        if len(signs) >= 2 and signs != before:
+            self.config_entry.async_create_task(self.hass, self.async_request_refresh())
+
+    @callback
+    def _feel(self, state: State) -> None:
+        kind = STATION_KINDS.get(state.attributes.get("device_class", ""))
+        if kind is None:
+            return
+        name, converter, unit = kind
+        value = self._converted(state, converter, unit) if converter else _number(state.state)
+        if value is not None:
+            self.station.add(state.entity_id, name, dt_util.utcnow().timestamp() / 60, value)
 
     async def _save(self) -> None:
         await self._store.async_save(
@@ -147,7 +210,7 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
         frame = self.tracker.frame
         if frame and now - frame.minute > RADAR_STALE_MIN:
             frame = None
-        threat = assess(frame, await self._inputs(now), self.storm_dbz, now)
+        threat = assess(frame, await self._inputs(now), self.storm_dbz, now, self.watch)
         before = self.alert.phase
         changed = self.alert.advance(threat, now)
         hail_now = bool(frame) and (
@@ -159,7 +222,7 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
         if changed or hail_now:
             await self._save()
         data = WatchData(self.alert.phase, threat, frame, radar_ok, hail_now, self.last_hail)
-        if changed and worth_telling(before, self.alert.phase):
+        if changed and worth_telling(before, self.alert.phase, threat.felt):
             await self._notify(data)
         return data
 
@@ -218,11 +281,10 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
         return None
 
     async def _inputs(self, now: float) -> Inputs:
-        out = Inputs(forecast_code=await self._forecast_code(now))
+        out = Inputs(signs=self.station.signs(now))
+        await self._read_forecast(now, out)
         if state := self._state(self.options.get(CONF_WARNING)):
             out.warning = state.state.lower() in WARNING_LEVELS
-        if state := self._state(self.options.get(CONF_RAIN)):
-            out.rain_mm_h = self._converted(state, SpeedConverter, "mm/h") or 0
         distance, counter = self._lightning()
         if distance and (km := self._converted(distance, DistanceConverter, "km")) is not None:
             out.lightning_km = km
@@ -252,17 +314,26 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
                         found.setdefault(kind, self._state(entry.entity_id))
         return found.get("distance"), found.get("counter")
 
-    async def _forecast_code(self, now: float) -> int | None:
-        if now - self._codes_at >= FORECAST_EVERY_MIN and now - self._codes_tried >= 10:
-            self._codes_tried = now
+    async def _read_forecast(self, now: float, out: Inputs) -> None:
+        if now - self._hours_at >= FORECAST_EVERY_MIN and now - self._hours_tried >= 10:
+            self._hours_tried = now
             try:
-                self._codes = await storm_codes(async_get_clientsession(self.hass), self.lat, self.lon)
-                self._codes_at = now
+                self._hours = await forecast(async_get_clientsession(self.hass), self.lat, self.lon)
+                self._hours_at = now
             except SourceError as err:
                 _LOGGER.debug("Forecast not available: %s", err)
-        if now - self._codes_at > FORECAST_KEEP_MIN:
-            return None
-        return max((code for t, code in self._codes if now - 60 <= t <= now + 90), default=0)
+        if not self._hours or now - self._hours_at > FORECAST_KEEP_MIN:
+            return
+        ahead = [h for h in self._hours if now < h.minute <= now + LATER_MIN + 30]
+        soon = [h for h in ahead if h.minute <= now + SOON_MIN + 30]
+        out.storm_soon = max((h.storm for h in soon), default=0)
+        out.hail_soon = max((h.hail for h in soon), default=0)
+        out.storm_later = max((h.storm for h in ahead), default=0)
+        out.hail_later = max((h.hail for h in ahead), default=0)
+        if ahead:
+            peak = max(ahead, key=lambda h: (h.hail, h.storm) if out.hail_later >= self.watch[1] else h.storm)
+            # Each hour covers the 60 minutes before its time: its middle is the best guess.
+            out.peak = max(0, round(peak.minute - 30 - now))
 
     def _report_radar(self) -> None:
         if dt_util.utcnow() - self._radar_seen >= RADAR_DOWN_AFTER:
@@ -277,15 +348,18 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
         else:
             ir.async_delete_issue(self.hass, DOMAIN, "radar_down")
 
-    def _quiet(self, phase: str) -> bool:
-        """Silent for good news, and at night unless hail may wake the house."""
-        if phase == "cancelled":
+    def _quiet(self, data: WatchData) -> bool:
+        """Silent for good news, and at night, unless likely hail may wake the house."""
+        if data.phase == "cancelled":
             return True
         start = time.fromisoformat(self.options.get(CONF_NIGHT_START, DEFAULT_NIGHT_START))
         end = time.fromisoformat(self.options.get(CONF_NIGHT_END, DEFAULT_NIGHT_END))
         at = dt_util.now().time()
         night = start <= at < end if start <= end else at >= start or at < end
-        loud = self.options.get(CONF_LOUD_HAIL, False) and phase in ("hail_30", "hail_now")
+        likely = (
+            "hail_radar" in data.threat.sources or (data.threat.probability or 0) >= NIGHT_HAIL_PROBABILITY
+        )
+        loud = self.options.get(CONF_LOUD_HAIL, True) and data.phase.startswith("hail") and likely
         return night and not loud
 
     async def _notify(self, data: WatchData) -> None:
@@ -295,13 +369,16 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
         strings = await async_get_translations(self.hass, self.hass.config.language, "common", [DOMAIN])
         prefix = f"component.{DOMAIN}.common."
         texts = {k.removeprefix(prefix): v for k, v in strings.items() if k.startswith(prefix)}
-        quiet = self._quiet(data.phase)
+        quiet = self._quiet(data)
         entity_id = er.async_get(self.hass).async_get_entity_id(
             "sensor", DOMAIN, f"{self.config_entry.entry_id}_status"
         )
         path = self.options.get(CONF_OPEN_PATH)
+        title = f"title_{data.phase}"
+        if data.threat.felt and data.phase.endswith("_now"):
+            title = title.replace("_now", "_felt")
         message = {
-            "title": texts.get(f"title_{data.phase}", data.phase),
+            "title": texts.get(title, data.phase),
             "message": build_message(data, texts),
             "data": {
                 "tag": DOMAIN,
@@ -350,7 +427,11 @@ def build_message(data: WatchData, texts: dict[str, str]) -> str:
             .replace("{km}", str(km))
             .replace("{direction}", texts.get(f"dir_{direction(data.threat.place)}", ""))
         )
-    if data.phase.startswith("hail"):
+    if data.threat.probability:
+        parts.append(texts.get("forecast", "{percent}%").replace("{percent}", str(data.threat.probability)))
+        if data.phase.startswith("hail"):
+            parts.append(texts.get("shelter", ""))
+    elif data.phase.startswith("hail"):
         if data.frame and data.frame.max_hail:
             parts.append(
                 texts.get("probability", "{percent}%").replace(

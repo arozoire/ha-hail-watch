@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Hail Watch",
-        "description": "Avvisi di grandine e temporali forti circa un'ora e mezz'ora prima, dal radar della Protezione Civile.",
+        "description": "Avvisi di grandine e temporali forti da 3 ore a pochi minuti prima, da previsioni e radar della Protezione Civile.",
         "data": {
           "location": "Luogo da sorvegliare",
           "notify_services": "Telefoni da avvisare",
@@ -14,7 +14,7 @@
         "data_description": {
           "location": "Deve essere in Italia o vicino, dentro l'area del radar nazionale.",
           "night_start": "Gli avvisi arrivano lo stesso, senza suono.",
-          "hail_wakes_at_night": "La grandine entro mezz'ora suona anche nelle ore di silenzio."
+          "hail_wakes_at_night": "La grandine probabile suona anche nelle ore di silenzio. Il temporale mai."
         }
       }
     },
@@ -36,16 +36,20 @@
           "hail_wakes_at_night": "La grandine può svegliarti di notte",
           "open_path": "Pagina da aprire al tocco",
           "warning_entity": "Allerta temporali ufficiale",
-          "rain_sensor": "Sensore di intensità della pioggia",
+          "station_sensors": "Stazione meteo di casa",
+          "forecast_hail": "Avviso grandine 3 ore prima da",
+          "forecast_storm": "Avviso temporale 3 ore prima da",
           "storm_dbz": "Temporale forte da",
           "hail_probability": "Grandine da una probabilità del"
         },
         "data_description": {
           "night_start": "Gli avvisi arrivano lo stesso, senza suono.",
-          "hail_wakes_at_night": "La grandine entro mezz'ora suona anche nelle ore di silenzio.",
+          "hail_wakes_at_night": "La grandine probabile suona anche nelle ore di silenzio. Il temporale mai.",
           "open_path": "Per esempio /dashboard-clima/meteo. Vuoto: lo stato dell'allerta.",
           "warning_entity": "Facoltativa, per esempio il sensore temporali di DPC Alert. Conferma le altre fonti.",
-          "rain_sensor": "Facoltativo, dalla tua stazione meteo.",
+          "station_sensors": "Facoltativa: raffica, luce, temperatura, pressione, intensità della pioggia. Contano solo se almeno due cambiano insieme.",
+          "forecast_hail": "Probabilità nelle previsioni. Più alto = meno avvisi e più grandinate perse.",
+          "forecast_storm": "Probabilità nelle previsioni.",
           "storm_dbz": "Più basso = avvisi prima e più falsi allarmi.",
           "hail_probability": "Il radar non mostra mai meno del 30%."
         }
@@ -63,6 +67,8 @@
         "name": "Stato",
         "state": {
           "clear": "Tranquillo",
+          "storm_180": "Temporale probabile entro 3 ore",
+          "hail_180": "Rischio grandine entro 3 ore",
           "storm_60": "Temporale tra circa 1 ora",
           "hail_60": "Rischio grandine tra circa 1 ora",
           "storm_30": "Temporale entro mezz'ora",
@@ -85,6 +91,8 @@
     }
   },
   "common": {
+    "title_storm_180": "🌩️ Temporale forte probabile entro 3 ore",
+    "title_hail_180": "🧊 Rischio grandine entro 3 ore",
     "title_storm_60": "🌩️ Temporale forte tra circa 1 ora",
     "title_hail_60": "🧊 Rischio grandine tra circa 1 ora",
     "title_storm_30": "⛈️ Temporale forte entro mezz'ora",
@@ -92,6 +100,8 @@
     "title_storm_now": "⛈️ Temporale forte su casa",
     "title_hail_now": "🧊 Grandine possibile adesso",
     "title_cancelled": "✅ Cessato allarme",
+    "title_storm_felt": "⛈️ Il temporale sta arrivando",
+    "title_hail_felt": "🧊 Sta arrivando, grandine possibile",
     "dir_n": "nord",
     "dir_ne": "nord-est",
     "dir_e": "est",
@@ -105,8 +115,10 @@
     "source_lightning": "fulmini",
     "source_forecast": "previsioni",
     "source_warning": "allerta ufficiale",
+    "source_station": "stazione di casa",
     "arrival": "Verso le {time} (tra circa {minutes} min).",
     "place": "Ora a {km} km, direzione {direction}.",
+    "forecast": "Probabilità nelle previsioni {percent}%.",
     "probability": "Probabilità di grandine dal radar {percent}%.",
     "shelter": "Metti al riparo l'auto e l'orto.",
     "sources": "Fonti: {sources}.",

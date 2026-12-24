@@ -5,6 +5,7 @@ import pytest
 
 from custom_components.hail_watch.engine import Alert, Inputs, Threat, Tracker, assess, track, worth_telling
 from custom_components.hail_watch.geotiff import on_grid, read_window
+from custom_components.hail_watch.station import Station
 
 from .radar import LAT, LON, geotiff
 
@@ -64,8 +65,8 @@ def test_storm_turning_away_is_cancelled():
 @pytest.mark.parametrize(
     ("inputs", "phase"),
     [
-        (Inputs(forecast_code=99), "hail_60"),
-        (Inputs(forecast_code=3), "clear"),
+        (Inputs(storm_soon=0.6, hail_soon=0.4), "hail_60"),
+        (Inputs(storm_soon=0.1), "clear"),
         (Inputs(lightning_km=10, lightning_age=2, lightning_count=5), "storm_30"),
         (Inputs(lightning_km=10, lightning_age=40, lightning_count=5), "clear"),
     ],
@@ -74,10 +75,47 @@ def test_without_radar(inputs, phase):
     assert assess(None, inputs, 45, 1000).phase == phase
 
 
-def test_forecast_alone_needs_a_second_source():
+def test_near_forecast_needs_the_radar_to_agree():
     frame = track(Tracker(), 995, {}, None, 45, 0.4)
-    assert assess(frame, Inputs(forecast_code=99), 45, 1000).phase == "clear"
-    assert assess(frame, Inputs(forecast_code=99, warning=True), 45, 1000).phase == "hail_60"
+    soon = Inputs(storm_soon=0.5, hail_soon=0.35, storm_later=0.5, hail_later=0.35)
+    assert assess(frame, soon, 45, 1000).phase == "clear"
+    soon.hail_later = 0.45
+    assert assess(frame, soon, 45, 1000).phase == "hail_180"
+
+
+def test_forecast_does_not_start_again_after_the_storm():
+    alert = Alert("storm_now", 0, 100)
+    assert alert.advance(Threat(), 115)
+    alert.advance(Threat("hail_180"), 130)
+    assert alert.phase == "clear"
+    alert.advance(Threat("hail_180"), 200)
+    assert alert.phase == "clear"
+    alert.advance(Threat("hail_30"), 205)
+    assert alert.phase == "hail_30"
+
+
+def test_station_signs_need_company():
+    station = Station()
+    for minute in range(0, 30, 5):
+        station.add("gust", "wind", minute, 8)
+        station.add("lux", "illuminance", minute, 70000)
+        station.add("t", "temperature", minute, 30)
+        station.add("p", "pressure", minute, 1008)
+    assert station.signs(30) == []
+    station.add("lux", "illuminance", 30, 9000)
+    assert station.signs(30) == ["dark"]
+    station.add("gust", "wind", 33, 48)
+    station.add("t", "temperature", 36, 26)
+    station.add("p", "pressure", 36, 1009.2)
+    assert station.signs(36) == ["cooling", "dark", "pressure", "wind"]
+    assert station.signs(60) == []
+
+
+def test_station_signs_without_any_storm_around_are_ignored():
+    frame = track(Tracker(), 995, {}, None, 45, 0.4)
+    assert assess(frame, Inputs(signs=["dark", "wind"]), 45, 1000).phase == "clear"
+    assert assess(None, Inputs(signs=["dark", "wind"]), 45, 1000).phase == "clear"
+    assert assess(None, Inputs(signs=["dark", "wind"], storm_soon=0.4), 45, 1000).phase == "storm_now"
 
 
 def test_no_cancel_before_time_without_any_source():
@@ -93,6 +131,7 @@ def test_what_is_worth_telling():
     assert not worth_telling("hail_30", "hail_now")
     assert worth_telling("storm_30", "hail_now")
     assert not worth_telling("hail_now", "passed")
+    assert worth_telling("hail_30", "hail_now", felt=True)
 
 
 def test_translations_have_the_same_keys():

@@ -5,17 +5,23 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
+from dataclasses import dataclass
 from typing import Any
 
 import aiohttp
 
 RADAR_API = "https://radar-api.protezionecivile.it"
 FORECAST_API = "https://api.open-meteo.com/v1/forecast"
+ENSEMBLE_API = "https://ensemble-api.open-meteo.com/v1/ensemble"
 RADAR_HEADERS = {
     "Origin": "https://radar.protezionecivile.it",
     "Referer": "https://radar.protezionecivile.it/",
 }
-MODELS = "best_match,italia_meteo_arpae_icon_2i"
+# The only model over the Alps with an explicit hail forecast (WMO codes 96 and 99), and its 20 variants.
+MODEL = "icon_d2"
+STORM_CODES = (95, 96, 97, 99)
+HAIL_CODES = (96, 99)
 TIMEOUT = aiohttp.ClientTimeout(total=25)
 
 _LOGGER = logging.getLogger(__name__)
@@ -95,20 +101,89 @@ async def latest(session: aiohttp.ClientSession, now: float, known: int | None) 
     raise error
 
 
-async def storm_codes(session: aiohttp.ClientSession, lat: float, lon: float) -> list[tuple[float, int]]:
-    """(minute, worst WMO code among the models) for each hour of today and tomorrow."""
+@dataclass
+class Hour:
+    """The storm forecast for the hour that ends at `minute`, as shares 0-1."""
+
+    minute: float
+    storm: float
+    hail: float
+
+
+def _around(lat: float, lon: float, step_km: float, reach: int) -> list[tuple[float, float]]:
+    """A square of points around home, home included."""
+    side = range(-reach, reach + 1)
+    per_lon = 111.3 * math.cos(math.radians(lat))
+    return [(lat + a * step_km / 111.3, lon + b * step_km / per_lon) for a in side for b in side]
+
+
+async def _codes(
+    session: aiohttp.ClientSession, url: str, points: list[tuple[float, float]]
+) -> tuple[list[float], list[list[list[int | None]]]]:
+    """(minutes, WMO codes per point, per run, per hour)."""
     params = {
-        "latitude": f"{lat:.2f}",
-        "longitude": f"{lon:.2f}",
+        "latitude": ",".join(f"{p[0]:.2f}" for p in points),
+        "longitude": ",".join(f"{p[1]:.2f}" for p in points),
         "hourly": "weather_code",
         "forecast_days": "2",
         "timeformat": "unixtime",
         "timezone": "UTC",
-        "models": MODELS,
+        "models": MODEL,
     }
     try:
-        hourly = json.loads(await _request(session, "GET", FORECAST_API, params=params))["hourly"]
-        series = [values for key, values in hourly.items() if key.startswith("weather_code")]
-        return [(t / 60, max((s[i] or 0) for s in series)) for i, t in enumerate(hourly["time"])]
+        hourly = [place["hourly"] for place in json.loads(await _request(session, "GET", url, params=params))]
+        runs = [[v for k, v in sorted(h.items()) if k.startswith("weather_code")] for h in hourly]
+        return [t / 60 for t in hourly[0]["time"]], runs
     except (ValueError, KeyError, IndexError, TypeError) as err:
         raise SourceError("unexpected forecast") from err
+
+
+def shares(minutes: list[float], votes: list[list[list[int | None]]]) -> list[Hour]:
+    """The share of the voters that see a storm, or hail, in each hour.
+
+    Each voter is a list of runs: it says yes when any of them does.
+    """
+    hours = []
+    for i, minute in enumerate(minutes):
+        seen = [{run[i] for run in voter} for voter in votes]
+        known = [codes for codes in seen if codes != {None}]
+        if known:
+            hours.append(
+                Hour(
+                    minute,
+                    sum(1 for codes in known if codes.intersection(STORM_CODES)) / len(known),
+                    sum(1 for codes in known if codes.intersection(HAIL_CODES)) / len(known),
+                )
+            )
+    return hours
+
+
+async def forecast(session: aiohttp.ClientSession, lat: float, lon: float) -> list[Hour]:
+    """Hour by hour, how likely a storm or hail is near home; empty outside the area of the model.
+
+    Two readings, and the higher one counts: how many of the 20 variants have it within about 8 km, and
+    over how much of the 30 km around home the main run has it. A small error on the place of a storm
+    must not hide it.
+    """
+    results = await asyncio.gather(
+        _codes(session, ENSEMBLE_API, _around(lat, lon, 8, 1)),
+        _codes(session, FORECAST_API, _around(lat, lon, 7.5, 2)),
+        return_exceptions=True,
+    )
+    hours: dict[float, Hour] = {}
+    failed = None
+    for index, result in enumerate(results):
+        if isinstance(result, SourceError):
+            failed = result
+            continue
+        if isinstance(result, BaseException):
+            raise result
+        minutes, runs = result
+        # Voters: the variants, each over all the points; or the points, with their only run.
+        votes = [list(voter) for voter in zip(*runs, strict=True)] if index == 0 else runs
+        for hour in shares(minutes, votes):
+            other = hours.get(hour.minute, hour)
+            hours[hour.minute] = Hour(hour.minute, max(hour.storm, other.storm), max(hour.hail, other.hail))
+    if failed and not hours:
+        raise failed
+    return [hours[minute] for minute in sorted(hours)]

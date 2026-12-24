@@ -6,17 +6,20 @@ Hail and severe thunderstorm alerts for Home Assistant, from the Italian weather
 
 ## What it does
 
-- Reads the radar of the Italian Civil Protection every 5 minutes (reflectivity and probability of hail).
-- Follows the storm cells and works out if and when they reach your home.
-- Warns your phones about 1 hour and half an hour ahead, and says so if the storm does not arrive.
-- Crosses the radar with the Open-Meteo forecast, and optionally with lightning (Blitzortung), an official warning and your rain sensor.
-- Stays silent at night: alerts still arrive, without a sound.
+- **3 hours ahead:** how likely a storm or hail is, from the ICON-D2 forecast and its 20 variants. The probabilities that trigger an alert are yours to set (40% hail, 60% storm).
+- **1 hour and half an hour ahead:** follows the storm cells on the radar of the Italian Civil Protection, every 5 minutes, and works out when they reach your home.
+- **Minutes ahead:** your weather station feels the front. Two or more signs must come together: a gust, sudden darkness, falling temperature, a pressure jump, heavy rain.
+- **Says so if the storm does not arrive.**
+- At night storms are silent; only likely hail makes a sound.
+- Optional confirmations: lightning (Blitzortung) and an official warning entity.
+
+The forecast covers central Europe, down to central Italy. Further south, alerts rely on the radar.
 
 ## Entities
 
 | Entity | Meaning |
 |---|---|
-| Status | Clear, storm or hail within 1 hour, within half an hour, overhead, all clear |
+| Status | Clear, storm or hail within 3 hours, 1 hour, half an hour, overhead, all clear |
 | Hail | On while the radar sees probable hail over the house |
 | Last hail | When it last happened, with the highest probability |
 

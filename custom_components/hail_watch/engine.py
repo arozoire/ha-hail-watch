@@ -22,7 +22,8 @@ CONE_SLOPE = 0.22
 CONE_MAX_KM = 15.0
 HOME_KM = 3.0
 HAIL_HOME_KM = 1.5
-ARRIVED_RAIN_MM_H = 20.0
+FORECAST_SOON = 0.3
+WATCH_AGAIN_MIN = 120
 CLEAR_AFTER_MIN = 15
 END_STATE_MIN = 15
 RADAR_STALE_MIN = 30
@@ -36,6 +37,8 @@ TRACK_LEVELS = ((30.0, 1), (40.0, 3))
 COMPASS = ("n", "ne", "e", "se", "s", "sw", "w", "nw")
 PHASES = (
     "clear",
+    "storm_180",
+    "hail_180",
     "storm_60",
     "hail_60",
     "storm_30",
@@ -45,7 +48,7 @@ PHASES = (
     "cancelled",
     "passed",
 )
-RANK = {"clear": 0, "cancelled": 0, "passed": 0} | {p: i for i, p in enumerate(PHASES) if 0 < i < 7}
+RANK = {"clear": 0, "cancelled": 0, "passed": 0} | {p: i for i, p in enumerate(PHASES) if 0 < i < 9}
 
 Point = tuple[int, int]
 Masks = tuple[int, ...]
@@ -82,12 +85,16 @@ class Tracker:
 class Inputs:
     """The other sources, already read."""
 
-    forecast_code: int | None = None  # worst WMO code in the next 90 minutes
+    storm_soon: float | None = None  # forecast probability 0-1 in the next 90 minutes, None = unknown
+    hail_soon: float = 0
+    storm_later: float = 0  # the same in the next 3 hours
+    hail_later: float = 0
+    peak: int | None = None  # minutes to the most likely hour
     warning: bool = False  # official thunderstorm warning for today
     lightning_km: float | None = None
     lightning_age: float | None = None
     lightning_count: float | None = None
-    rain_mm_h: float = 0
+    signs: list[str] = field(default_factory=list)  # what the home station feels, see station.py
 
 
 @dataclass
@@ -96,6 +103,8 @@ class Threat:
     eta: int | None = None
     sources: list[str] = field(default_factory=list)
     place: Point | None = None
+    probability: int | None = None  # of the forecast, in %, when it is what counts
+    felt: bool = False  # the home station feels it coming
     blind: bool = False
 
 
@@ -106,12 +115,15 @@ class Alert:
     phase: str = "clear"
     since: float = 0
     last_threat: float = 0
+    ended: float = 0
 
     def advance(self, threat: Threat, now: float) -> bool:
         """Take the new threat in; True when the phase changed."""
         if RANK[threat.phase]:
             self.last_threat = now
         new = self.phase
+        if threat.phase.endswith("_180") and now - self.ended < WATCH_AGAIN_MIN:
+            threat = Threat(blind=threat.blind)  # just over: the forecast alone does not start it again
         quiet = CLEAR_AFTER_MIN * (3 if threat.blind else 1)
         if RANK[threat.phase] > RANK[self.phase]:
             new = threat.phase
@@ -119,6 +131,7 @@ class Alert:
             if self.phase != "clear" and now - self.since >= END_STATE_MIN:
                 new = "clear"
         elif threat.phase == "clear" and now - self.last_threat >= quiet:
+            self.ended = now
             new = "passed" if self.phase.endswith("_now") else "cancelled"
         if new == self.phase:
             return False
@@ -234,8 +247,14 @@ def arrival(
     return None, None
 
 
-def assess(frame: Frame | None, inputs: Inputs, storm_dbz: float, now: float) -> Threat:
-    """Cross the sources into one threat."""
+def assess(
+    frame: Frame | None,
+    inputs: Inputs,
+    storm_dbz: float,
+    now: float,
+    watch: tuple[float, float] = (0.6, 0.4),
+) -> Threat:
+    """Cross the sources into one threat; watch = forecast probabilities (storm, hail) worth telling."""
     if frame and now - frame.minute > RADAR_STALE_MIN:
         frame = None
     out = Threat()
@@ -260,17 +279,20 @@ def assess(frame: Frame | None, inputs: Inputs, storm_dbz: float, now: float) ->
         guess = 20 if km <= 25 else 50
         storm = guess if storm is None else min(storm, guess)
         out.sources.append("lightning")
-    code = inputs.forecast_code or 0
-    if code >= 95 and (inputs.warning or strong or (fresh and km <= 100)):
+    if (inputs.storm_soon or 0) >= FORECAST_SOON and (strong or (fresh and km <= 100)):
         out.sources.append("forecast")
         if storm is None:
             storm = 60
-        if code >= 96 and hail is None:
+        if inputs.hail_soon >= FORECAST_SOON and hail is None:
             hail = max(storm, 45)
     if inputs.warning:
         out.sources.append("warning")
-    if inputs.rain_mm_h >= ARRIVED_RAIN_MM_H and storm is not None and storm <= STAGE_30_MIN:
-        here = True
+    # One reading that changes is a cloud or a breeze: two together, with a storm around, are its front.
+    if len(inputs.signs) >= 2 and out.sources and strong:
+        here = out.felt = True
+        out.sources.append("station")
+        if hail is not None and hail <= STAGE_30_MIN:
+            hail = 0
     if hail is not None:
         if storm is not None and storm <= hail <= storm + HAIL_WITH_STORM_MIN:
             hail = storm
@@ -288,14 +310,22 @@ def assess(frame: Frame | None, inputs: Inputs, storm_dbz: float, now: float) ->
         out.phase, out.eta = "hail_60", hail
     elif storm is not None:
         out.phase, out.eta = "storm_60", storm
-    out.blind = frame is None and not fresh and inputs.forecast_code is None
+    elif inputs.hail_later >= watch[1] or inputs.storm_later >= watch[0]:
+        hail_ahead = inputs.hail_later >= watch[1]
+        out.phase, out.eta = "hail_180" if hail_ahead else "storm_180", inputs.peak
+        out.probability = round(100 * (inputs.hail_later if hail_ahead else inputs.storm_later))
+        out.sources.append("forecast")
+        out.place = None
+    out.blind = frame is None and not fresh and inputs.storm_soon is None
     return out
 
 
-def worth_telling(old: str, new: str) -> bool:
+def worth_telling(old: str, new: str, felt: bool = False) -> bool:
     """Whether a change of phase deserves a notification."""
     if new in ("clear", "passed"):
         return False
+    if felt and new.endswith("_now"):
+        return True
     if new == "storm_now":
         return old not in ("storm_30", "hail_30")
     return not (new == "hail_now" and old == "hail_30")
@@ -306,4 +336,9 @@ def direction(point: tuple[float, float]) -> str:
 
 
 def as_dict(alert: Alert) -> dict[str, Any]:
-    return {"phase": alert.phase, "since": alert.since, "last_threat": alert.last_threat}
+    return {
+        "phase": alert.phase,
+        "since": alert.since,
+        "last_threat": alert.last_threat,
+        "ended": alert.ended,
+    }
