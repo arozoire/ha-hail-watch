@@ -5,11 +5,13 @@ import zlib
 from pathlib import Path
 from unittest.mock import Mock
 
+from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.setup import async_setup_component
 from pytest_homeassistant.common import async_mock_service
 
 from custom_components.hail_watch import websocket
 from custom_components.hail_watch.basemap import REACH_KM, around
+from custom_components.hail_watch.card import CARD_URL
 from custom_components.hail_watch.replay import REACH_KM as PICTURE_KM
 from custom_components.hail_watch.replay import picture
 
@@ -94,3 +96,18 @@ def test_card_texts_have_the_same_keys():
 
 def test_example_is_not_a_private_place():
     assert json.loads((DATA / "data/demo.json").read_text())["place"] == [LAT, LON]
+
+
+async def test_card_is_a_dashboard_resource(hass, run):
+    async_mock_service(hass, "notify", "phone")
+    assert await async_setup_component(hass, "lovelace", {})
+    resources = hass.data[LOVELACE_DATA].resources
+    other = await resources.async_create_item({"res_type": "module", "url": "/local/other.js"})
+    old = await resources.async_create_item({"res_type": "module", "url": f"{CARD_URL}?v=0.0.1"})
+    _, entry = await run(lambda t: [])
+    version = json.loads((DATA / "manifest.json").read_text())["version"]
+    ours = {"id": old["id"], "type": "module", "url": f"{CARD_URL}?v={version}"}
+    assert resources.async_items() == [other, ours]
+    await hass.config_entries.async_remove(entry.entry_id)
+    await hass.async_block_till_done()
+    assert resources.async_items() == [other]

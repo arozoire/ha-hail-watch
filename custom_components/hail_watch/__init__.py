@@ -9,7 +9,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.typing import ConfigType
 
 from . import websocket
-from .card import async_register_card
+from .card import async_add_card, async_remove_card, async_serve_card
 from .const import DOMAIN
 from .coordinator import HailWatchConfigEntry, HailWatchCoordinator, stored, stored_storm
 
@@ -19,11 +19,12 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket.async_register(hass)
-    await async_register_card(hass)
+    await async_serve_card(hass)
     return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: HailWatchConfigEntry) -> bool:
+    await async_add_card(hass)
     coordinator = HailWatchCoordinator(hass, entry)
     await coordinator.async_load()
     await coordinator.async_config_entry_first_refresh()
@@ -46,3 +47,4 @@ async def async_unload_entry(hass: HomeAssistant, entry: HailWatchConfigEntry) -
 async def async_remove_entry(hass: HomeAssistant, entry: HailWatchConfigEntry) -> None:
     await stored(hass).async_remove()
     await stored_storm(hass).async_remove()
+    await async_remove_card(hass)

@@ -1,7 +1,7 @@
 {
   "domain": "hail_watch",
   "name": "Hail Watch",
-  "after_dependencies": ["frontend"],
+  "after_dependencies": ["frontend", "lovelace"],
   "codeowners": ["@arozoire"],
   "config_flow": true,
   "dependencies": ["http", "websocket_api"],
@@ -11,5 +11,5 @@
   "issue_tracker": "https://github.com/arozoire/ha-hail-watch/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.2.1"
+  "version": "0.2.2"
 }

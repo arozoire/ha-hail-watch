@@ -21,7 +21,7 @@ The forecast covers central Europe, down to central Italy. Further south, alerts
 
 ![The card during the storm of 28 August 2026, in light and dark theme](docs/images/card.png)
 
-Edit a dashboard, choose *Add card* and look for **Hail Watch**. There is nothing else to install or to add to the resources.
+Edit a dashboard, choose *Add card*, open the *By card* tab and look for **Hail Watch**. The integration adds the card to the dashboard resources by itself; if they are written in YAML, it loads it with the page.
 
 - The radar around home, the path of the closest storm and its arrival time, with a time bar to go back.
 - With no storm around it shrinks to a few lines, or hides if you prefer.
