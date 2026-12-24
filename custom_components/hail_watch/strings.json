@@ -1,0 +1,117 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hail Watch",
+        "description": "Hail and severe storm alerts about one hour and half an hour ahead, from the radar of the Italian Civil Protection.",
+        "data": {
+          "location": "Place to watch",
+          "notify_services": "Phones to notify",
+          "night_start": "Silent from",
+          "night_end": "Silent until",
+          "hail_wakes_at_night": "Hail may wake you at night"
+        },
+        "data_description": {
+          "location": "Must be in or near Italy, inside the national radar area.",
+          "night_start": "Alerts still arrive, without a sound.",
+          "hail_wakes_at_night": "Hail within half an hour makes a sound even in the silent hours."
+        }
+      }
+    },
+    "error": {
+      "outside_radar": "This place is outside the Italian radar area."
+    },
+    "abort": {
+      "single_instance_allowed": "Hail Watch is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Hail Watch",
+        "data": {
+          "notify_services": "Phones to notify",
+          "night_start": "Silent from",
+          "night_end": "Silent until",
+          "hail_wakes_at_night": "Hail may wake you at night",
+          "open_path": "Page to open on tap",
+          "warning_entity": "Official thunderstorm warning",
+          "rain_sensor": "Rain rate sensor",
+          "storm_dbz": "Severe storm from",
+          "hail_probability": "Hail from a probability of"
+        },
+        "data_description": {
+          "night_start": "Alerts still arrive, without a sound.",
+          "hail_wakes_at_night": "Hail within half an hour makes a sound even in the silent hours.",
+          "open_path": "For example /lovelace/weather. Empty: the alert status.",
+          "warning_entity": "Optional, for example the DPC Alert thunderstorm sensor. It confirms the other sources.",
+          "rain_sensor": "Optional, from your weather station.",
+          "storm_dbz": "Lower = earlier and more false alarms.",
+          "hail_probability": "The radar never shows less than 30%."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "hail": {
+        "name": "Hail"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Status",
+        "state": {
+          "clear": "Clear",
+          "storm_60": "Storm in about 1 hour",
+          "hail_60": "Hail risk in about 1 hour",
+          "storm_30": "Storm within half an hour",
+          "hail_30": "Hail risk within half an hour",
+          "storm_now": "Storm overhead",
+          "hail_now": "Hail risk overhead",
+          "cancelled": "All clear",
+          "passed": "Storm gone"
+        }
+      },
+      "last_hail": {
+        "name": "Last hail"
+      }
+    }
+  },
+  "issues": {
+    "radar_down": {
+      "title": "The weather radar is not answering",
+      "description": "Hail Watch has had no radar images for 3 hours. Until they are back, alerts rely only on the forecast and on lightning, if available."
+    }
+  },
+  "common": {
+    "title_storm_60": "🌩️ Severe storm in about 1 hour",
+    "title_hail_60": "🧊 Hail risk in about 1 hour",
+    "title_storm_30": "⛈️ Severe storm within half an hour",
+    "title_hail_30": "🧊 Hail possible within half an hour",
+    "title_storm_now": "⛈️ Severe storm overhead",
+    "title_hail_now": "🧊 Hail possible right now",
+    "title_cancelled": "✅ All clear",
+    "dir_n": "north",
+    "dir_ne": "north-east",
+    "dir_e": "east",
+    "dir_se": "south-east",
+    "dir_s": "south",
+    "dir_sw": "south-west",
+    "dir_w": "west",
+    "dir_nw": "north-west",
+    "source_radar": "radar",
+    "source_hail_radar": "hail radar",
+    "source_lightning": "lightning",
+    "source_forecast": "forecast",
+    "source_warning": "official warning",
+    "arrival": "Around {time} (in about {minutes} min).",
+    "place": "Now {km} km to the {direction}.",
+    "probability": "Radar hail probability {percent}%.",
+    "shelter": "Shelter the car and the garden.",
+    "sources": "Sources: {sources}.",
+    "cancelled": "The storm did not reach you: it moved away or weakened.",
+    "channel_alert": "Hail alerts",
+    "channel_quiet": "Hail alerts (silent)"
+  }
+}

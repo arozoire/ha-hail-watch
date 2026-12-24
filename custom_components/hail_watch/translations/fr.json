@@ -1,0 +1,117 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hail Watch",
+        "description": "Alertes de grêle et d'orages violents environ une heure et une demi-heure à l'avance, avec le radar de la Protection civile italienne.",
+        "data": {
+          "location": "Lieu à surveiller",
+          "notify_services": "Téléphones à prévenir",
+          "night_start": "Silence à partir de",
+          "night_end": "Silence jusqu'à",
+          "hail_wakes_at_night": "La grêle peut vous réveiller la nuit"
+        },
+        "data_description": {
+          "location": "Il doit être en Italie ou à proximité, dans la zone du radar national.",
+          "night_start": "Les alertes arrivent quand même, sans son.",
+          "hail_wakes_at_night": "La grêle dans la demi-heure sonne même pendant les heures de silence."
+        }
+      }
+    },
+    "error": {
+      "outside_radar": "Ce lieu est en dehors de la zone du radar italien."
+    },
+    "abort": {
+      "single_instance_allowed": "Hail Watch est déjà configuré."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Hail Watch",
+        "data": {
+          "notify_services": "Téléphones à prévenir",
+          "night_start": "Silence à partir de",
+          "night_end": "Silence jusqu'à",
+          "hail_wakes_at_night": "La grêle peut vous réveiller la nuit",
+          "open_path": "Page à ouvrir au toucher",
+          "warning_entity": "Alerte orages officielle",
+          "rain_sensor": "Capteur d'intensité de pluie",
+          "storm_dbz": "Orage violent à partir de",
+          "hail_probability": "Grêle à partir d'une probabilité de"
+        },
+        "data_description": {
+          "night_start": "Les alertes arrivent quand même, sans son.",
+          "hail_wakes_at_night": "La grêle dans la demi-heure sonne même pendant les heures de silence.",
+          "open_path": "Par exemple /lovelace/meteo. Vide : l'état de l'alerte.",
+          "warning_entity": "Facultative, par exemple le capteur orages de DPC Alert. Elle confirme les autres sources.",
+          "rain_sensor": "Facultatif, depuis votre station météo.",
+          "storm_dbz": "Plus bas = plus tôt et plus de fausses alertes.",
+          "hail_probability": "Le radar ne montre jamais moins de 30 %."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "hail": {
+        "name": "Grêle"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "État",
+        "state": {
+          "clear": "Calme",
+          "storm_60": "Orage dans environ 1 heure",
+          "hail_60": "Risque de grêle dans environ 1 heure",
+          "storm_30": "Orage dans la demi-heure",
+          "hail_30": "Risque de grêle dans la demi-heure",
+          "storm_now": "Orage sur la maison",
+          "hail_now": "Risque de grêle sur la maison",
+          "cancelled": "Fin de l'alerte",
+          "passed": "Orage passé"
+        }
+      },
+      "last_hail": {
+        "name": "Dernière grêle"
+      }
+    }
+  },
+  "issues": {
+    "radar_down": {
+      "title": "Le radar météo ne répond pas",
+      "description": "Hail Watch ne reçoit plus d'images radar depuis 3 heures. En attendant leur retour, les alertes reposent seulement sur les prévisions et la foudre, si disponibles."
+    }
+  },
+  "common": {
+    "title_storm_60": "🌩️ Orage violent dans environ 1 heure",
+    "title_hail_60": "🧊 Risque de grêle dans environ 1 heure",
+    "title_storm_30": "⛈️ Orage violent dans la demi-heure",
+    "title_hail_30": "🧊 Grêle possible dans la demi-heure",
+    "title_storm_now": "⛈️ Orage violent sur la maison",
+    "title_hail_now": "🧊 Grêle possible maintenant",
+    "title_cancelled": "✅ Fin de l'alerte",
+    "dir_n": "nord",
+    "dir_ne": "nord-est",
+    "dir_e": "est",
+    "dir_se": "sud-est",
+    "dir_s": "sud",
+    "dir_sw": "sud-ouest",
+    "dir_w": "ouest",
+    "dir_nw": "nord-ouest",
+    "source_radar": "radar",
+    "source_hail_radar": "radar grêle",
+    "source_lightning": "foudre",
+    "source_forecast": "prévisions",
+    "source_warning": "alerte officielle",
+    "arrival": "Vers {time} (dans environ {minutes} min).",
+    "place": "Maintenant à {km} km, direction {direction}.",
+    "probability": "Probabilité de grêle au radar : {percent} %.",
+    "shelter": "Mettez la voiture et le potager à l'abri.",
+    "sources": "Sources : {sources}.",
+    "cancelled": "L'orage n'est pas arrivé : il s'est déplacé ou affaibli.",
+    "channel_alert": "Alerte grêle",
+    "channel_quiet": "Alerte grêle (silencieuse)"
+  }
+}

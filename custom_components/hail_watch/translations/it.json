@@ -1,0 +1,117 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Hail Watch",
+        "description": "Avvisi di grandine e temporali forti circa un'ora e mezz'ora prima, dal radar della Protezione Civile.",
+        "data": {
+          "location": "Luogo da sorvegliare",
+          "notify_services": "Telefoni da avvisare",
+          "night_start": "Silenzio dalle",
+          "night_end": "Silenzio fino alle",
+          "hail_wakes_at_night": "La grandine può svegliarti di notte"
+        },
+        "data_description": {
+          "location": "Deve essere in Italia o vicino, dentro l'area del radar nazionale.",
+          "night_start": "Gli avvisi arrivano lo stesso, senza suono.",
+          "hail_wakes_at_night": "La grandine entro mezz'ora suona anche nelle ore di silenzio."
+        }
+      }
+    },
+    "error": {
+      "outside_radar": "Questo luogo è fuori dall'area del radar italiano."
+    },
+    "abort": {
+      "single_instance_allowed": "Hail Watch è già configurato."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Hail Watch",
+        "data": {
+          "notify_services": "Telefoni da avvisare",
+          "night_start": "Silenzio dalle",
+          "night_end": "Silenzio fino alle",
+          "hail_wakes_at_night": "La grandine può svegliarti di notte",
+          "open_path": "Pagina da aprire al tocco",
+          "warning_entity": "Allerta temporali ufficiale",
+          "rain_sensor": "Sensore di intensità della pioggia",
+          "storm_dbz": "Temporale forte da",
+          "hail_probability": "Grandine da una probabilità del"
+        },
+        "data_description": {
+          "night_start": "Gli avvisi arrivano lo stesso, senza suono.",
+          "hail_wakes_at_night": "La grandine entro mezz'ora suona anche nelle ore di silenzio.",
+          "open_path": "Per esempio /dashboard-clima/meteo. Vuoto: lo stato dell'allerta.",
+          "warning_entity": "Facoltativa, per esempio il sensore temporali di DPC Alert. Conferma le altre fonti.",
+          "rain_sensor": "Facoltativo, dalla tua stazione meteo.",
+          "storm_dbz": "Più basso = avvisi prima e più falsi allarmi.",
+          "hail_probability": "Il radar non mostra mai meno del 30%."
+        }
+      }
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "hail": {
+        "name": "Grandine"
+      }
+    },
+    "sensor": {
+      "status": {
+        "name": "Stato",
+        "state": {
+          "clear": "Tranquillo",
+          "storm_60": "Temporale tra circa 1 ora",
+          "hail_60": "Rischio grandine tra circa 1 ora",
+          "storm_30": "Temporale entro mezz'ora",
+          "hail_30": "Rischio grandine entro mezz'ora",
+          "storm_now": "Temporale su casa",
+          "hail_now": "Rischio grandine su casa",
+          "cancelled": "Cessato allarme",
+          "passed": "Temporale passato"
+        }
+      },
+      "last_hail": {
+        "name": "Ultima grandine"
+      }
+    }
+  },
+  "issues": {
+    "radar_down": {
+      "title": "Il radar meteo non risponde",
+      "description": "Hail Watch non riceve immagini radar da 3 ore. Finché non tornano, gli avvisi si basano solo su previsioni e fulmini, se disponibili."
+    }
+  },
+  "common": {
+    "title_storm_60": "🌩️ Temporale forte tra circa 1 ora",
+    "title_hail_60": "🧊 Rischio grandine tra circa 1 ora",
+    "title_storm_30": "⛈️ Temporale forte entro mezz'ora",
+    "title_hail_30": "🧊 Grandine possibile entro mezz'ora",
+    "title_storm_now": "⛈️ Temporale forte su casa",
+    "title_hail_now": "🧊 Grandine possibile adesso",
+    "title_cancelled": "✅ Cessato allarme",
+    "dir_n": "nord",
+    "dir_ne": "nord-est",
+    "dir_e": "est",
+    "dir_se": "sud-est",
+    "dir_s": "sud",
+    "dir_sw": "sud-ovest",
+    "dir_w": "ovest",
+    "dir_nw": "nord-ovest",
+    "source_radar": "radar",
+    "source_hail_radar": "radar grandine",
+    "source_lightning": "fulmini",
+    "source_forecast": "previsioni",
+    "source_warning": "allerta ufficiale",
+    "arrival": "Verso le {time} (tra circa {minutes} min).",
+    "place": "Ora a {km} km, direzione {direction}.",
+    "probability": "Probabilità di grandine dal radar {percent}%.",
+    "shelter": "Metti al riparo l'auto e l'orto.",
+    "sources": "Fonti: {sources}.",
+    "cancelled": "Il temporale non è arrivato: si è spostato o indebolito.",
+    "channel_alert": "Allerta grandine",
+    "channel_quiet": "Allerta grandine (silenziosa)"
+  }
+}
