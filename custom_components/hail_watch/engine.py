@@ -119,11 +119,15 @@ class Alert:
 
     def advance(self, threat: Threat, now: float) -> bool:
         """Take the new threat in; True when the phase changed."""
+        seen = set(threat.sources) - {"forecast", "warning"}
+        if not seen and RANK[threat.phase]:
+            # Just over, or already gone by: the forecast alone neither starts it again nor keeps it on.
+            just_over = self.ended and now - self.ended < WATCH_AGAIN_MIN
+            if just_over or self.phase.endswith("_now"):
+                threat = Threat(blind=threat.blind)
         if RANK[threat.phase]:
             self.last_threat = now
         new = self.phase
-        if threat.phase.endswith("_180") and now - self.ended < WATCH_AGAIN_MIN:
-            threat = Threat(blind=threat.blind)  # just over: the forecast alone does not start it again
         quiet = CLEAR_AFTER_MIN * (3 if threat.blind else 1)
         if RANK[threat.phase] > RANK[self.phase]:
             new = threat.phase

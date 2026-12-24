@@ -90,8 +90,14 @@ def test_forecast_does_not_start_again_after_the_storm():
     assert alert.phase == "clear"
     alert.advance(Threat("hail_180"), 200)
     assert alert.phase == "clear"
-    alert.advance(Threat("hail_30"), 205)
+    alert.advance(Threat("hail_30", sources=["radar"]), 205)
     assert alert.phase == "hail_30"
+
+
+def test_forecast_does_not_keep_a_gone_storm_on():
+    alert = Alert("hail_now", 0, 100)
+    assert alert.advance(Threat("hail_60", sources=["forecast"]), 115)
+    assert alert.phase == "passed"
 
 
 def test_station_signs_need_company():
