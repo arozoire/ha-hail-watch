@@ -1,3 +1,5 @@
+<img src="custom_components/hail_watch/brand/icon.png" alt="" width="96">
+
 # Hail Watch
 
 Hail and severe thunderstorm alerts for Home Assistant, from the Italian weather radar.
