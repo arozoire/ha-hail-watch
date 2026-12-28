@@ -1,14 +1,19 @@
 import json
+from pathlib import Path
 from unittest.mock import patch
 
+import aiohttp
 import pytest
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import async_mock_service
 
+from custom_components.hail_watch import sources
 from custom_components.hail_watch.const import DOMAIN
-from custom_components.hail_watch.sources import Hour
+from custom_components.hail_watch.sources import Hour, SourceError
 
 from .conftest import HOME, forward
 from .radar import LAT, LON
@@ -63,17 +68,78 @@ async def test_restart_does_not_repeat_the_alert(hass, freezer, run):
 
 async def test_radar_down_is_reported_and_cleared(hass, freezer, run):
     sky, _ = await run(lambda t: [])
-    sky.down = True
+    sky.down = SourceError("HTTP 503", "server")
     await forward(hass, freezer, 60)
     assert hass.states.get("binary_sensor.hail_watch_grandine").state == "unavailable"
     issues = ir.async_get(hass)
     assert not issues.async_get_issue(DOMAIN, "radar_down")
     await forward(hass, freezer, 130)
-    assert issues.async_get_issue(DOMAIN, "radar_down")
+    issue = issues.async_get_issue(DOMAIN, "radar_down")
+    assert issue.translation_key == "radar_server"
+    assert issue.translation_placeholders == {"last": "01/07/2026 14:50", "error": "HTTP 503"}
+    assert issue.learn_more_url == "https://radar.protezionecivile.it"
     assert hass.states.get("sensor.hail_watch_stato").attributes["radar_ok"] is False
-    sky.down = False
+    # Another cause: the same notice changes. The index of the radar knows a later image than ours.
+    later = int(dt_util.parse_datetime("2026-07-01T15:20:00+02:00").timestamp() // 60)
+    sky.down = SourceError("ClientConnectorError", "network", later)
+    await forward(hass, freezer, 5)
+    issue = issues.async_get_issue(DOMAIN, "radar_down")
+    assert issue.translation_key == "radar_network"
+    assert issue.translation_placeholders == {"last": "01/07/2026 15:20", "error": "ClientConnectorError"}
+    sky.down = None
     await forward(hass, freezer, 5)
     assert not issues.async_get_issue(DOMAIN, "radar_down")
+
+
+async def test_radar_never_seen(hass, freezer, run):
+    sky, entry = await run(lambda t: [])
+    sky.down = ValueError("not a TIFF")
+    await hass.config_entries.async_reload(entry.entry_id)
+    await forward(hass, freezer, 185)
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "radar_down")
+    assert issue.translation_key == "radar_unexpected"
+    assert issue.translation_placeholders["last"] == "sconosciuta"
+
+
+NOW = 29_970_000.0
+EXPIRED = "<Error><Code>AccessDenied</Code><Message>Request has expired</Message></Error>"
+LINK = {"text": json.dumps({"url": "https://s3/x.tif"})}
+
+
+@pytest.mark.parametrize(
+    ("index", "link", "file", "cause"),
+    [
+        ({}, {"status": 503}, {}, "server"),
+        ({}, LINK, {"status": 403, "text": EXPIRED}, "server"),
+        ({}, LINK, {"status": 403, "text": "<Error><Code>AccessDenied</Code></Error>"}, "no_images"),
+        ({}, {"status": 404}, {}, "no_images"),
+        ({"exc": aiohttp.ClientConnectionError()}, {"exc": TimeoutError()}, {}, "network"),
+        ({}, {"text": "<html>"}, {}, "unexpected"),
+        ({"text": "{}"}, {"status": 404}, {}, "unexpected"),
+        ({}, {"status": 400}, {}, "unexpected"),
+        ({"text": "{}"}, {"status": 503}, {}, "server"),
+    ],
+)
+async def test_why_there_are_no_images(hass, aioclient_mock, index, link, file, cause):
+    old = int(NOW) - 3000
+    index = index or {"text": json.dumps({"lastProducts": [{"time": old * 60000}]})}
+    aioclient_mock.get(f"{sources.RADAR_API}/findLastProductByType", **index)
+    aioclient_mock.post(f"{sources.RADAR_API}/downloadProduct", **link)
+    aioclient_mock.get("https://s3/x.tif", **file)
+    with patch.object(sources.asyncio, "sleep"), pytest.raises(SourceError) as error:
+        await sources.latest(async_get_clientsession(hass), NOW, None)
+    assert error.value.cause == cause
+    assert error.value.last == (old if "lastProducts" in index.get("text", "") else None)
+
+
+@pytest.mark.parametrize("language", ["en", "it", "fr"])
+def test_every_cause_has_its_text(language):
+    folder = Path(sources.__file__).parent
+    texts = json.loads((folder / "translations" / f"{language}.json").read_text())
+    assert set(texts["issues"]) == {f"radar_{cause}" for cause in sources.CAUSES}
+    for text in texts["issues"].values():
+        assert "{last}" in text["description"]
+        assert "{error}" in text["description"]
 
 
 async def test_setup_from_the_ui(hass):
@@ -92,10 +158,6 @@ async def test_setup_from_the_ui(hass):
 
 
 async def test_stale_index_falls_back_to_recent_times(hass, aioclient_mock):
-    from homeassistant.helpers.aiohttp_client import async_get_clientsession
-
-    from custom_components.hail_watch import sources
-
     now = 29_970_000.0
     aioclient_mock.get(
         f"{sources.RADAR_API}/findLastProductByType",
@@ -151,10 +213,6 @@ async def test_station_feels_the_front(hass, freezer, run):
 
 
 async def test_forecast_counts_variants_and_area(hass, aioclient_mock):
-    from homeassistant.helpers.aiohttp_client import async_get_clientsession
-
-    from custom_components.hail_watch import sources
-
     def place(codes):
         return {"hourly": {"time": [3600], **{f"weather_code_{i}": [c] for i, c in enumerate(codes)}}}
 

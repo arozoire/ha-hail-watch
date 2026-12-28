@@ -85,9 +85,21 @@
     }
   },
   "issues": {
-    "radar_down": {
-      "title": "Il radar meteo non risponde",
-      "description": "Hail Watch non riceve immagini radar da 3 ore. Finché non tornano, gli avvisi si basano solo su previsioni e fulmini, se disponibili."
+    "radar_server": {
+      "title": "Radar: il server della Protezione Civile è guasto",
+      "description": "Home Assistant raggiunge il server della Protezione Civile, ma da oltre 3 ore riceve solo errori. Non devi fare niente.\n\nUltima immagine: {last}. Finché non ne arrivano di nuove, gli avvisi si basano sulle previsioni e sulle fonti facoltative che hai configurato (fulmini, allerta ufficiale, stazione di casa), quindi sono meno precisi. Questo avviso sparisce da solo quando le immagini tornano.\n\nDettaglio tecnico: {error}."
+    },
+    "radar_no_images": {
+      "title": "Radar: nessuna immagine nuova dalla Protezione Civile",
+      "description": "Il server della Protezione Civile risponde, ma da oltre 3 ore non pubblica immagini recenti. Non devi fare niente.\n\nUltima immagine: {last}. Finché non ne arrivano di nuove, gli avvisi si basano sulle previsioni e sulle fonti facoltative che hai configurato (fulmini, allerta ufficiale, stazione di casa), quindi sono meno precisi. Questo avviso sparisce da solo quando le immagini tornano.\n\nDettaglio tecnico: {error}."
+    },
+    "radar_network": {
+      "title": "Radar: Home Assistant non raggiunge il server",
+      "description": "Da oltre 3 ore il server della Protezione Civile non risponde a Home Assistant. **Da controllare:** la mappa del radar si apre da un telefono collegato alla rete di casa? Se sì, guarda la rete di Home Assistant (DNS, firewall, blocco pubblicità). Se no, il guasto è loro o della tua connessione a internet.\n\nUltima immagine: {last}. Finché non ne arrivano di nuove, gli avvisi si basano sulle previsioni e sulle fonti facoltative che hai configurato (fulmini, allerta ufficiale, stazione di casa), quindi sono meno precisi. Questo avviso sparisce da solo quando le immagini tornano.\n\nDettaglio tecnico: {error}."
+    },
+    "radar_unexpected": {
+      "title": "Radar: risposta non riconosciuta, forse serve aggiornare Hail Watch",
+      "description": "Da oltre 3 ore il server della Protezione Civile dà risposte che Hail Watch non capisce: il servizio potrebbe essere cambiato. **Da fare:** cerca un aggiornamento di Hail Watch. Se non c'è, segnala su GitHub il dettaglio qui sotto.\n\nUltima immagine: {last}. Finché non ne arrivano di nuove, gli avvisi si basano sulle previsioni e sulle fonti facoltative che hai configurato (fulmini, allerta ufficiale, stazione di casa), quindi sono meno precisi. Questo avviso sparisce da solo quando le immagini tornano.\n\nDettaglio tecnico: {error}."
     }
   },
   "common": {
@@ -124,6 +136,7 @@
     "sources": "Fonti: {sources}.",
     "cancelled": "Il temporale non è arrivato: si è spostato o indebolito.",
     "channel_alert": "Allerta grandine",
-    "channel_quiet": "Allerta grandine (silenziosa)"
+    "channel_quiet": "Allerta grandine (silenziosa)",
+    "radar_never": "sconosciuta"
   }
 }

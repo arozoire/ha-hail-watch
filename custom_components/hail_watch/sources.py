@@ -27,12 +27,22 @@ TIMEOUT = aiohttp.ClientTimeout(total=25)
 _LOGGER = logging.getLogger(__name__)
 
 
-class SourceError(Exception):
-    """A source did not answer (missing = the server has no such file)."""
+# Why a source failed, the most telling first: with several failures in a row, the first one found here
+# is the one to report.
+SERVER = "server"  # it answers with an error, or with links already expired
+UNEXPECTED = "unexpected"  # an answer this code does not understand: the service may have changed
+NETWORK = "network"  # no answer at all
+NO_IMAGES = "no_images"  # it answers well, but has nothing recent
+CAUSES = (SERVER, UNEXPECTED, NETWORK, NO_IMAGES)
 
-    def __init__(self, message: str, missing: bool = False) -> None:
+
+class SourceError(Exception):
+    """A source did not give what was asked."""
+
+    def __init__(self, message: str, cause: str = UNEXPECTED, last: int | None = None) -> None:
         super().__init__(message)
-        self.missing = missing
+        self.cause = cause
+        self.last = last  # minute of the last image the radar index knows
 
 
 async def _request(session: aiohttp.ClientSession, method: str, url: str, **kwargs: Any) -> bytes:
@@ -42,13 +52,22 @@ async def _request(session: aiohttp.ClientSession, method: str, url: str, **kwar
             async with session.request(method, url, timeout=TIMEOUT, **kwargs) as response:
                 if response.status < 400:
                     return await response.read()
-                if response.status < 500 or attempt == 2:
-                    raise SourceError(f"HTTP {response.status}", missing=response.status in (403, 404))
+                if response.status < 500:
+                    raise _refused(response.status, await response.read())
+                if attempt == 2:
+                    raise SourceError(f"HTTP {response.status}", SERVER)
         except (aiohttp.ClientError, TimeoutError) as err:
             if attempt == 2:
-                raise SourceError(type(err).__name__) from err
+                raise SourceError(type(err).__name__, NETWORK) from err
         await asyncio.sleep(1.5 * (attempt + 1))
-    raise SourceError("no answer")
+    raise SourceError("no answer", NETWORK)
+
+
+def _refused(status: int, body: bytes) -> SourceError:
+    """The radar files are on S3: 403 is an expired link or, like 404, a file that is not there."""
+    if status == 403 and b"expired" in body:
+        return SourceError(f"HTTP {status}, link expired", SERVER)
+    return SourceError(f"HTTP {status}", NO_IMAGES if status in (403, 404) else UNEXPECTED)
 
 
 async def _last_time(session: aiohttp.ClientSession, product: str) -> int:
@@ -81,24 +100,27 @@ async def latest(session: aiohttp.ClientSession, now: float, known: int | None) 
     """(minute, file) of the last reflectivity image; no file when it is the one already known.
 
     The index of the server is sometimes days behind while the images are there: then the recent times
-    are tried one by one.
+    are tried one by one. The error raised carries the most telling cause of all the attempts.
     """
+    failures: list[SourceError] = []
+    last = None
     try:
-        minute = await _last_time(session, "VMI")
+        last = minute = await _last_time(session, "VMI")
         if now - minute <= 20:
             return minute, None if minute == known else await download(session, "VMI", minute)
     except SourceError as err:
         _LOGGER.debug("Radar index: %s", err)
+        failures.append(err)
     newest = int((now - 5) // 5 * 5)
-    error = SourceError("no recent radar image")
     for minute in range(newest, newest - 25, -5):
         if known and minute <= known:
             return known, None
         try:
             return minute, await download(session, "VMI", minute)
         except SourceError as err:
-            error = err
-    raise error
+            failures.append(err)
+    worst = min(failures, key=lambda e: CAUSES.index(e.cause))
+    raise SourceError(str(worst), worst.cause, last)
 
 
 @dataclass

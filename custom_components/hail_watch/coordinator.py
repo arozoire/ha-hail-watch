@@ -46,6 +46,7 @@ from .const import (
     DOMAIN,
     NIGHT_HAIL_PROBABILITY,
     RADAR_DOWN_AFTER,
+    RADAR_MAP,
     UPDATE_INTERVAL,
 )
 from .engine import (
@@ -66,7 +67,7 @@ from .engine import (
 )
 from .geotiff import Grid, read_window
 from .replay import Replay, picture
-from .sources import Hour, SourceError, download, forecast, latest
+from .sources import NO_IMAGES, UNEXPECTED, Hour, SourceError, download, forecast, latest
 from .station import Station
 
 _LOGGER = logging.getLogger(__name__)
@@ -152,6 +153,7 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
         self._hours_at = 0.0
         self._hours_tried = 0.0
         self._radar_seen = dt_util.utcnow()
+        self._radar_last: int | None = None  # minute of the last image, ours or the one in the radar index
 
     async def async_load(self) -> None:
         """An alert in progress survives a restart."""
@@ -210,14 +212,14 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
 
     async def _async_update_data(self) -> WatchData:
         now = dt_util.utcnow().timestamp() / 60
-        radar_ok = True
+        failure: Exception | None = None
         try:
             await self._update_radar(now)
             self._radar_seen = dt_util.utcnow()
         except (SourceError, ValueError, KeyError, IndexError) as err:
             _LOGGER.debug("Radar not available: %s", err)
-            radar_ok = False
-        self._report_radar()
+            failure = err
+        await self._report_radar(failure)
         frame = self.tracker.frame
         if frame and now - frame.minute > RADAR_STALE_MIN:
             frame = None
@@ -236,7 +238,7 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
         told = changed and worth_telling(before, self.alert.phase, threat.felt)
         if self.replay.judge(self.alert, before, threat, now, told):
             await self._storm_store.async_save(self.replay.last)
-        data = WatchData(self.alert.phase, threat, frame, radar_ok, hail_now, self.last_hail)
+        data = WatchData(self.alert.phase, threat, frame, failure is None, hail_now, self.last_hail)
         if inputs.storm_soon is not None:
             data.forecast_storm = round(100 * inputs.storm_later)
             data.forecast_hail = round(100 * inputs.hail_later)
@@ -263,7 +265,7 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
         known = int(self.tracker.frame.minute) if self.tracker.frame else None
         minute, raw = await latest(async_get_clientsession(self.hass), now, known)
         if now - minute > RADAR_STALE_MIN:
-            raise SourceError("the last radar image is old")
+            raise SourceError("the last radar image is old", NO_IMAGES)
         if raw is None:
             return
         vmi = await self._grid("VMI", minute, raw)
@@ -354,18 +356,37 @@ class HailWatchCoordinator(DataUpdateCoordinator[WatchData]):
             # Each hour covers the 60 minutes before its time: its middle is the best guess.
             out.peak = max(0, round(peak.minute - 30 - now))
 
-    def _report_radar(self) -> None:
-        if dt_util.utcnow() - self._radar_seen >= RADAR_DOWN_AFTER:
-            ir.async_create_issue(
-                self.hass,
-                DOMAIN,
-                "radar_down",
-                is_fixable=False,
-                severity=ir.IssueSeverity.WARNING,
-                translation_key="radar_down",
-            )
-        else:
+    async def _report_radar(self, failure: Exception | None) -> None:
+        """A repair notice that says why there are no images, kept up to date and removed when they return."""
+        if self.tracker.frame:
+            self._radar_last = max(self._radar_last or 0, int(self.tracker.frame.minute))
+        if isinstance(failure, SourceError) and failure.last:
+            self._radar_last = max(self._radar_last or 0, failure.last)
+        if failure is None or dt_util.utcnow() - self._radar_seen < RADAR_DOWN_AFTER:
             ir.async_delete_issue(self.hass, DOMAIN, "radar_down")
+            return
+        cause = failure.cause if isinstance(failure, SourceError) else UNEXPECTED
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            "radar_down",
+            is_fixable=False,
+            learn_more_url=RADAR_MAP,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key=f"radar_{cause}",
+            translation_placeholders={"last": await self._last_image(), "error": str(failure)},
+        )
+
+    async def _last_image(self) -> str:
+        """When the last radar image was taken, in local time."""
+        if self._radar_last is None:
+            key = f"component.{DOMAIN}.common.radar_never"
+            texts = await async_get_translations(self.hass, self.hass.config.language, "common", [DOMAIN])
+            return texts.get(key, "?")
+        at = dt_util.as_local(dt_util.utc_from_timestamp(self._radar_last * 60))
+        return at.strftime(
+            "%Y-%m-%d %H:%M" if self.hass.config.language.startswith("en") else "%d/%m/%Y %H:%M"
+        )
 
     def _quiet(self, data: WatchData) -> bool:
         """Silent for good news, and at night, unless likely hail may wake the house."""

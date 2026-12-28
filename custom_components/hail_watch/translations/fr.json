@@ -85,9 +85,21 @@
     }
   },
   "issues": {
-    "radar_down": {
-      "title": "Le radar météo ne répond pas",
-      "description": "Hail Watch ne reçoit plus d'images radar depuis 3 heures. En attendant leur retour, les alertes reposent seulement sur les prévisions et la foudre, si disponibles."
+    "radar_server": {
+      "title": "Radar : le serveur de la Protection civile est en panne",
+      "description": "Home Assistant joint le serveur de la Protection civile italienne, mais ne reçoit que des erreurs depuis plus de 3 heures. Vous n'avez rien à faire.\n\nDernière image : {last}. En attendant les prochaines, les alertes reposent sur les prévisions et sur les sources facultatives que vous avez configurées (foudre, alerte officielle, station de la maison) : elles sont donc moins précises. Cet avis disparaît tout seul au retour des images.\n\nDétail technique : {error}."
+    },
+    "radar_no_images": {
+      "title": "Radar : aucune nouvelle image de la Protection civile",
+      "description": "Le serveur de la Protection civile italienne répond, mais n'a publié aucune image récente depuis plus de 3 heures. Vous n'avez rien à faire.\n\nDernière image : {last}. En attendant les prochaines, les alertes reposent sur les prévisions et sur les sources facultatives que vous avez configurées (foudre, alerte officielle, station de la maison) : elles sont donc moins précises. Cet avis disparaît tout seul au retour des images.\n\nDétail technique : {error}."
+    },
+    "radar_network": {
+      "title": "Radar : Home Assistant ne joint pas le serveur",
+      "description": "Depuis plus de 3 heures, le serveur de la Protection civile italienne ne répond pas à Home Assistant. **À vérifier :** la carte du radar s'ouvre-t-elle sur un téléphone connecté au réseau de la maison ? Si oui, regardez le réseau de Home Assistant (DNS, pare-feu, bloqueur de publicité). Sinon, la panne vient de chez eux ou de votre connexion internet.\n\nDernière image : {last}. En attendant les prochaines, les alertes reposent sur les prévisions et sur les sources facultatives que vous avez configurées (foudre, alerte officielle, station de la maison) : elles sont donc moins précises. Cet avis disparaît tout seul au retour des images.\n\nDétail technique : {error}."
+    },
+    "radar_unexpected": {
+      "title": "Radar : réponse non reconnue, Hail Watch est peut-être à mettre à jour",
+      "description": "Depuis plus de 3 heures, le serveur de la Protection civile italienne donne des réponses que Hail Watch ne comprend pas : le service a peut-être changé. **À faire :** cherchez une mise à jour de Hail Watch. S'il n'y en a pas, signalez sur GitHub le détail ci-dessous.\n\nDernière image : {last}. En attendant les prochaines, les alertes reposent sur les prévisions et sur les sources facultatives que vous avez configurées (foudre, alerte officielle, station de la maison) : elles sont donc moins précises. Cet avis disparaît tout seul au retour des images.\n\nDétail technique : {error}."
     }
   },
   "common": {
@@ -124,6 +136,7 @@
     "sources": "Sources : {sources}.",
     "cancelled": "L'orage n'est pas arrivé : il s'est déplacé ou affaibli.",
     "channel_alert": "Alerte grêle",
-    "channel_quiet": "Alerte grêle (silencieuse)"
+    "channel_quiet": "Alerte grêle (silencieuse)",
+    "radar_never": "inconnue"
   }
 }
