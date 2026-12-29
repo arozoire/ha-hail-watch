@@ -26,4 +26,5 @@ DEFAULT_FORECAST_STORM = 60
 NIGHT_HAIL_PROBABILITY = 50
 
 RADAR_DOWN_AFTER = timedelta(hours=3)
+RADAR_MAP = "https://radar.protezionecivile.it"
 ATTRIBUTION = "Radar-DPC, Dipartimento della Protezione Civile (CC BY-SA 4.0); Open-Meteo (CC BY 4.0)"

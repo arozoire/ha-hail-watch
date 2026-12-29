@@ -85,9 +85,21 @@
     }
   },
   "issues": {
-    "radar_down": {
-      "title": "The weather radar is not answering",
-      "description": "Hail Watch has had no radar images for 3 hours. Until they are back, alerts rely only on the forecast and on lightning, if available."
+    "radar_server": {
+      "title": "Radar: the Civil Protection server has a fault",
+      "description": "Home Assistant reaches the server of the Italian Civil Protection, but it has answered with errors for more than 3 hours. There is nothing for you to do.\n\nLast image: {last}. Until new ones arrive, alerts rely on the forecast and on the optional sources you set up (lightning, official warning, home station), so they are less precise. This notice disappears by itself when the images return.\n\nTechnical detail: {error}."
+    },
+    "radar_no_images": {
+      "title": "Radar: no new images from the Civil Protection",
+      "description": "The server of the Italian Civil Protection answers, but it has published no recent images for more than 3 hours. There is nothing for you to do.\n\nLast image: {last}. Until new ones arrive, alerts rely on the forecast and on the optional sources you set up (lightning, official warning, home station), so they are less precise. This notice disappears by itself when the images return.\n\nTechnical detail: {error}."
+    },
+    "radar_network": {
+      "title": "Radar: Home Assistant cannot reach the server",
+      "description": "For more than 3 hours the server of the Italian Civil Protection has not answered Home Assistant. **To check:** does the radar map open on a phone connected to your home network? If it does, look at the network of Home Assistant (DNS, firewall, ad blocker). If it does not, the fault is theirs or in your internet connection.\n\nLast image: {last}. Until new ones arrive, alerts rely on the forecast and on the optional sources you set up (lightning, official warning, home station), so they are less precise. This notice disappears by itself when the images return.\n\nTechnical detail: {error}."
+    },
+    "radar_unexpected": {
+      "title": "Radar: answer not recognized, Hail Watch may need an update",
+      "description": "For more than 3 hours the server of the Italian Civil Protection has given answers that Hail Watch does not understand: the service may have changed. **To do:** look for an update of Hail Watch. If there is none, report the detail below on GitHub.\n\nLast image: {last}. Until new ones arrive, alerts rely on the forecast and on the optional sources you set up (lightning, official warning, home station), so they are less precise. This notice disappears by itself when the images return.\n\nTechnical detail: {error}."
     }
   },
   "common": {
@@ -124,6 +136,7 @@
     "sources": "Sources: {sources}.",
     "cancelled": "The storm did not reach you: it moved away or weakened.",
     "channel_alert": "Hail alerts",
-    "channel_quiet": "Hail alerts (silent)"
+    "channel_quiet": "Hail alerts (silent)",
+    "radar_never": "unknown"
   }
 }

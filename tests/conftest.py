@@ -6,7 +6,7 @@ from homeassistant.util import dt as dt_util
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.hail_watch.const import DOMAIN
-from custom_components.hail_watch.sources import Hour, SourceError
+from custom_components.hail_watch.sources import Hour
 
 from .radar import LAT, LON, geotiff
 
@@ -22,17 +22,17 @@ class Sky:
     """A fake radar: cells as a function of the minutes since the start."""
 
     def __init__(self, start, path):
-        self.start, self.path, self.down = start, path, False
+        self.start, self.path, self.down = start, path, None
 
     async def latest(self, session, now, known):
         if self.down:
-            raise SourceError("HTTP 503")
+            raise self.down
         minute = int((now - 7) // 5 * 5)
         return minute, None if minute == known else await self.download(session, "VMI", minute)
 
     async def download(self, session, product, minute):
         if self.down:
-            raise SourceError("HTTP 503")
+            raise self.down
         return geotiff(self.path(minute - self.start), hail=product == "POH")
 
 
